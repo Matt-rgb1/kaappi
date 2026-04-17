@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Kaappi</title>
+<script src="https://unpkg.com/@zxing/library@0.18.6/umd/index.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+:root {
+  --green: #1D9E75; --green-light: #E1F5EE; --green-dark: #085041;
+  --amber: #BA7517; --amber-light: #FAEEDA; --amber-dark: #633806;
+  --red: #E24B4A; --red-light: #FCEBEB; --red-dark: #791F1F;
+  --blue: #185FA5; --blue-light: #E6F1FB; --blue-dark: #0C447C;
+  --purple: #534AB7; --purple-light: #EEEDFE; --purple-dark: #3C3489;
+  --gray: #F1EFE8; --text: #1a1a1a; --text2: #666; --text3: #999;
+  --border: rgba(0,0,0,0.1); --white: #fff; --bg: #f7f6f2;
+}
+body { font-family: -apple-system,'Helvetica Neue',Arial,sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 20px; }
+.topbar { background: var(--white); border-bottom: 0.5px solid var(--border); padding: 14px 18px 10px; display: flex; align-items: center; justify-content: space-between; }
+.logo { font-size: 21px; font-weight: 700; color: var(--green); letter-spacing: -0.5px; }
+.logo span { color: var(--text); }
+.stats-row { display: flex; gap: 14px; }
+.stat { text-align: center; }
+.stat-num { font-size: 19px; font-weight: 600; color: var(--text); }
+.stat-label { font-size: 10px; color: var(--text3); }
+.alert-banner { background: var(--amber-light); border-bottom: 1px solid #FAC775; padding: 9px 18px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--amber-dark); }
+.alert-banner.hidden { display: none; }
+.tabs { display: flex; background: var(--white); border-bottom: 0.5px solid var(--border); overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex-shrink: 0; padding: 11px 13px; text-align: center; font-size: 13px; font-weight: 500; color: var(--text3); border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+.tab.active { color: var(--green); border-bottom-color: var(--green); }
+.view { display: none; padding: 14px; }
+.view.active { display: block; }
+.search-wrap { margin-bottom: 12px; }
+.search-wrap input { width: 100%; padding: 10px 14px; border: 0.5px solid var(--border); border-radius: 10px; background: var(--white); font-size: 15px; color: var(--text); outline: none; }
+.search-wrap input:focus { border-color: var(--green); }
+.cat-row { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.cat-row::-webkit-scrollbar { display: none; }
+.cat-pill { flex-shrink: 0; padding: 5px 13px; border-radius: 20px; font-size: 13px; font-weight: 500; border: 0.5px solid var(--border); background: var(--white); color: var(--text2); cursor: pointer; }
+.cat-pill.active { background: var(--green); color: #fff; border-color: var(--green); }
+.product-card { background: var(--white); border-radius: 12px; border: 0.5px solid var(--border); padding: 12px 13px; margin-bottom: 9px; display: flex; align-items: center; gap: 11px; }
+.product-card.expiring { border-color: #FAC775; border-width: 1px; }
+.product-card.expired { border-color: #F09595; border-width: 1px; }
+.product-emoji { width: 46px; height: 46px; border-radius: 8px; background: var(--gray); flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 23px; }
+.product-info { flex: 1; min-width: 0; }
+.product-name { font-size: 14px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.product-brand { font-size: 12px; color: var(--text3); margin-top: 1px; }
+.product-meta { display: flex; align-items: center; gap: 7px; margin-top: 5px; flex-wrap: wrap; }
+.exp-badge { font-size: 11px; font-weight: 500; padding: 2px 7px; border-radius: 20px; }
+.exp-ok { background: var(--green-light); color: var(--green-dark); }
+.exp-warn { background: var(--amber-light); color: var(--amber-dark); }
+.exp-bad { background: var(--red-light); color: var(--red-dark); }
+.qty-badge { font-size: 11px; color: var(--text3); }
+.product-actions { display: flex; flex-direction: column; gap: 5px; align-items: flex-end; flex-shrink: 0; }
+.btn-use { font-size: 12px; color: var(--green); background: var(--green-light); border: none; border-radius: 6px; padding: 4px 9px; cursor: pointer; font-weight: 500; }
+.btn-recipe { font-size: 12px; color: var(--purple); background: var(--purple-light); border: none; border-radius: 6px; padding: 4px 9px; cursor: pointer; font-weight: 500; }
+.btn-del { font-size: 13px; color: var(--text3); background: none; border: none; cursor: pointer; padding: 3px 5px; }
+.empty { text-align: center; padding: 44px 20px; color: var(--text3); }
+.empty-icon { font-size: 42px; margin-bottom: 10px; }
+.empty h3 { font-size: 16px; color: var(--text2); margin-bottom: 5px; }
+.empty p { font-size: 13px; line-height: 1.6; }
+.section-head { font-size: 12px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.07em; margin: 14px 0 7px; }
+.scan-area { background: var(--white); border-radius: 14px; border: 0.5px solid var(--border); overflow: hidden; margin-bottom: 14px; }
+.scan-header { padding: 14px; border-bottom: 0.5px solid var(--border); }
+.scan-header h3 { font-size: 15px; font-weight: 500; }
+.scan-header p { font-size: 13px; color: var(--text2); margin-top: 3px; }
+#video-wrap { position: relative; background: #111; min-height: 220px; display: flex; align-items: center; justify-content: center; }
+#preview { width: 100%; max-height: 280px; object-fit: cover; }
+.scan-frame { position: absolute; width: 190px; height: 90px; border: 2px solid var(--green); border-radius: 8px; pointer-events: none; }
+#scan-status { padding: 11px 16px; font-size: 13px; color: var(--text2); text-align: center; }
+.form-section { background: var(--white); border-radius: 14px; border: 0.5px solid var(--border); padding: 14px; margin-bottom: 14px; }
+.form-section h3 { font-size: 15px; font-weight: 500; margin-bottom: 13px; }
+.field { margin-bottom: 11px; }
+.field label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 4px; font-weight: 500; }
+.field input, .field select { width: 100%; padding: 10px 12px; border: 0.5px solid var(--border); border-radius: 8px; font-size: 15px; color: var(--text); background: var(--bg); outline: none; font-family: inherit; }
+.field input:focus, .field select:focus { border-color: var(--green); background: var(--white); }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.result-found { background: var(--green-light); border: 1px solid #5DCAA5; border-radius: 10px; padding: 12px; margin-bottom: 13px; display: none; }
+.result-found.show { display: block; }
+.result-found h4 { font-size: 14px; font-weight: 500; color: var(--green-dark); margin-bottom: 3px; }
+.result-found p { font-size: 13px; color: var(--green-dark); }
+.btn-primary { width: 100%; padding: 13px; background: var(--green); color: #fff; border: none; border-radius: 12px; font-size: 16px; font-weight: 500; cursor: pointer; }
+.btn-primary:active { opacity: 0.9; }
+.btn-outline { width: 100%; padding: 11px; background: none; color: var(--green); border: 1px solid var(--green); border-radius: 12px; font-size: 15px; font-weight: 500; cursor: pointer; margin-top: 9px; }
+.add-where-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.where-btn { padding: 11px; text-align: center; border-radius: 10px; border: 0.5px solid var(--border); background: var(--bg); font-size: 14px; font-weight: 500; color: var(--text2); cursor: pointer; }
+.where-btn.active { border-color: var(--green); background: var(--green-light); color: var(--green-dark); border-width: 1.5px; }
+.kotivara-card { background: var(--white); border-radius: 12px; border: 0.5px solid var(--border); padding: 13px; margin-bottom: 9px; display: flex; align-items: center; gap: 12px; }
+.kv-icon { font-size: 24px; width: 40px; text-align: center; flex-shrink: 0; }
+.kv-info { flex: 1; min-width: 0; }
+.kv-name { font-size: 14px; font-weight: 500; }
+.kv-sub { font-size: 12px; color: var(--text3); margin-top: 2px; }
+.kv-ok { font-size: 18px; color: var(--green); }
+.kv-miss { font-size: 11px; font-weight: 500; color: var(--red-dark); background: var(--red-light); padding: 3px 8px; border-radius: 20px; }
+.progress-bar { height: 8px; background: var(--gray); border-radius: 4px; margin: 10px 0 5px; overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 4px; background: var(--green); transition: width 0.5s; }
+.progress-fill.warn { background: var(--amber); }
+.progress-fill.bad { background: var(--red); }
+.kv-header { background: var(--white); border-radius: 14px; border: 0.5px solid var(--border); padding: 14px; margin-bottom: 14px; }
+.kv-header h3 { font-size: 15px; font-weight: 500; margin-bottom: 6px; }
+.kv-header p { font-size: 13px; color: var(--text2); line-height: 1.55; }
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 200; align-items: flex-end; justify-content: center; }
+.modal-overlay.open { display: flex; }
+.modal { background: var(--white); border-radius: 20px 20px 0 0; width: 100%; max-width: 600px; padding: 18px 18px 40px; max-height: 88vh; overflow-y: auto; }
+.modal-handle { width: 36px; height: 4px; background: var(--border); border-radius: 2px; margin: 0 auto 16px; }
+.modal-title { font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+.modal-sub { font-size: 13px; color: var(--text2); margin-bottom: 14px; }
+.budget-toggle { display: flex; gap: 8px; margin-bottom: 14px; }
+.budget-btn { flex: 1; padding: 10px; text-align: center; border-radius: 10px; border: 1px solid var(--border); font-size: 14px; font-weight: 500; cursor: pointer; color: var(--text2); background: var(--bg); }
+.budget-btn.active-budget { border-color: var(--green); color: var(--green-dark); background: var(--green-light); }
+.budget-btn.active-premium { border-color: var(--amber); color: var(--amber-dark); background: var(--amber-light); }
+.modal-loading { text-align: center; padding: 28px; color: var(--text3); font-size: 14px; }
+.modal-recipe { font-size: 14px; line-height: 1.75; color: var(--text); white-space: pre-wrap; display: none; }
+.buy-box { margin-top: 14px; padding: 12px 14px; background: var(--blue-light); border-radius: 10px; display: none; }
+.buy-box h4 { font-size: 13px; font-weight: 600; color: var(--blue-dark); margin-bottom: 7px; }
+.buy-box ul { list-style: none; }
+.buy-box ul li { font-size: 13px; color: var(--blue-dark); padding: 3px 0; }
+.buy-box ul li::before { content: '• '; }
+.buy-note { margin-top: 8px; font-size: 12px; color: var(--blue-dark); font-style: italic; }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1a1a1a; color: #fff; padding: 9px 18px; border-radius: 20px; font-size: 13px; font-weight: 500; opacity: 0; transition: opacity 0.25s; pointer-events: none; white-space: nowrap; z-index: 999; }
+.toast.show { opacity: 1; }
+.info-chip { font-size: 12px; background: var(--blue-light); color: var(--blue-dark); border-radius: 20px; padding: 5px 12px; display: inline-block; margin-bottom: 12px; font-weight: 500; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">kaappi<span>.</span></div>
+  <div class="stats-row">
+    <div class="stat"><div class="stat-num" id="total-count">0</div><div class="stat-label">tuotetta</div></div>
+    <div class="stat"><div class="stat-num" id="expiring-count" style="color:var(--amber)">0</div><div class="stat-label">vanhenee</div></div>
+    <div class="stat"><div class="stat-num" id="expired-count" style="color:var(--red)">0</div><div class="stat-label">vanhentui</div></div>
+  </div>
+</div>
+
+<div class="alert-banner hidden" id="alert-banner">
+  ⚠ <span id="alert-text"></span>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('kaappi')">🧺 Kaappi</div>
+  <div class="tab" onclick="switchTab('pakastin')">❄️ Pakastin</div>
+  <div class="tab" onclick="switchTab('kotivara')">🛡️ Kotivara</div>
+  <div class="tab" onclick="switchTab('lisaa')">＋ Lisää</div>
+  <div class="tab" onclick="switchTab('reseptit')">🍽 Reseptit</div>
+</div>
+
+<div class="view active" id="view-kaappi">
+  <div class="search-wrap"><input type="search" placeholder="Hae tuotetta..." id="search-kaappi" oninput="renderList('kaappi')"></div>
+  <div class="cat-row" id="cats-kaappi">
+    <div class="cat-pill active" onclick="filterCat('kaappi','Kaikki',this)">Kaikki</div>
+    <div class="cat-pill" onclick="filterCat('kaappi','Maitotuotteet',this)">Maitotuotteet</div>
+    <div class="cat-pill" onclick="filterCat('kaappi','Vihannekset',this)">Vihannekset</div>
+    <div class="cat-pill" onclick="filterCat('kaappi','Liha & kala',this)">Liha & kala</div>
+    <div class="cat-pill" onclick="filterCat('kaappi','Kuivatuotteet',this)">Kuivatuotteet</div>
+    <div class="cat-pill" onclick="filterCat('kaappi','Juomat',this)">Juomat</div>
+    <div class="cat-pill" onclick="filterCat('kaappi','Muu',this)">Muu</div>
+  </div>
+  <div id="list-kaappi"></div>
+</div>
+
+<div class="view" id="view-pakastin">
+  <div class="info-chip">❄️ Merkitse pakastuspäivä — liha säilyy 3–6 kk, kalat 2–3 kk</div>
+  <div class="search-wrap"><input type="search" placeholder="Hae pakastimesta..." id="search-pakastin" oninput="renderList('pakastin')"></div>
+  <div id="list-pakastin"></div>
+</div>
+
+<div class="view" id="view-kotivara">
+  <div class="kv-header">
+    <h3>72h kotivara</h3>
+    <p>Huoltovarmuuskeskuksen suositus: jokaisella kodilla tulisi olla 3 vuorokauden ruoka- ja tarvikevara häiriötilanteita varten.</p>
+    <div class="progress-bar"><div class="progress-fill" id="kv-bar" style="width:0%"></div></div>
+    <div style="font-size:13px;color:var(--text2);" id="kv-label">Lasketaan...</div>
+  </div>
+  <div id="kotivara-list"></div>
+</div>
+
+<div class="view" id="view-lisaa">
+  <div class="add-where-btns">
+    <div class="where-btn active" id="wb-kaappi" onclick="setWhere('kaappi')">🧺 Kaappiin</div>
+    <div class="where-btn" id="wb-pakastin" onclick="setWhere('pakastin')">❄️ Pakastimeen</div>
+  </div>
+  <div class="scan-area">
+    <div class="scan-header">
+      <h3>Skannaa viivakoodi</h3>
+      <p>Kohdista kamera tuotteen viivakoodiin</p>
+    </div>
+    <div id="video-wrap">
+      <video id="preview" playsinline autoplay muted></video>
+      <div class="scan-frame"></div>
+    </div>
+    <div id="scan-status">Odottaa kameran lupaa...</div>
+  </div>
+  <div class="result-found" id="result-found">
+    <h4 id="result-name"></h4>
+    <p id="result-brand"></p>
+  </div>
+  <div class="form-section">
+    <h3>Tuotteen tiedot</h3>
+    <div class="field">
+      <label>Nimi *</label>
+      <input type="text" id="inp-name" placeholder="esim. Valio Kevytmaito 1L">
+    </div>
+    <div class="field">
+      <label>Merkki</label>
+      <input type="text" id="inp-brand" placeholder="esim. Valio">
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Kategoria</label>
+        <select id="inp-cat">
+          <option>Maitotuotteet</option><option>Vihannekset</option>
+          <option>Liha & kala</option><option>Kuivatuotteet</option>
+          <option>Juomat</option><option>Muu</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Määrä</label>
+        <select id="inp-qty">
+          <option value="1">1 kpl</option><option value="2">2 kpl</option>
+          <option value="3">3 kpl</option><option value="4">4 kpl</option>
+          <option value="5">5 kpl</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label id="date-lbl">Paras ennen</label>
+      <input type="date" id="inp-date">
+    </div>
+    <div class="field" id="frozen-wrap" style="display:none">
+      <label>Pakastuspäivä</label>
+      <input type="date" id="inp-frozen">
+    </div>
+    <div class="field">
+      <label>EAN-koodi</label>
+      <input type="text" id="inp-ean" placeholder="Täytetään skannatessa" inputmode="numeric">
+    </div>
+    <button class="btn-primary" onclick="addProduct()">Lisää</button>
+    <button class="btn-outline" onclick="clearForm()">Tyhjennä</button>
+  </div>
+</div>
+
+<div class="view" id="view-reseptit">
+  <div class="form-section" style="margin-bottom:12px;">
+    <p style="font-size:14px;color:var(--text2);line-height:1.6;">Paina <strong style="color:var(--purple)">Resepti</strong>-nappia minkä tahansa tuotteen kohdalla. Valitse Budjetti tai Premium — AI suunnittelee reseptin ja listaa mitä kaupasta täytyy ostaa.</p>
+  </div>
+  <div class="section-head">Vanhenevat ensin</div>
+  <div id="res-expiring"></div>
+  <div class="section-head" style="margin-top:14px;">Kaikki kaapissa</div>
+  <div id="res-all"></div>
+</div>
+
+<div class="modal-overlay" id="recipe-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="modal-title"></div>
+    <div class="modal-sub" id="modal-sub"></div>
+    <div class="budget-toggle">
+      <div class="budget-btn active-budget" id="btn-budget" onclick="setBudget('budget')">💚 Budjetti</div>
+      <div class="budget-btn" id="btn-premium" onclick="setBudget('premium')">✨ Premium</div>
+    </div>
+    <div class="modal-loading" id="modal-loading">Luodaan reseptiä...</div>
+    <div class="modal-recipe" id="modal-recipe"></div>
+    <div class="buy-box" id="buy-box">
+      <h4>🛒 Osta kaupasta</h4>
+      <ul id="buy-items"></ul>
+      <p class="buy-note">Vertaa hintoja: prisma.fi · k-ruoka.fi · s-kaupat.fi</p>
+    </div>
+    <button class="btn-outline" style="margin-top:16px;" onclick="closeModal()">Sulje</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let kaappi = JSON.parse(localStorage.getItem('kv2_kaappi')||'[]');
+let pakastin = JSON.parse(localStorage.getItem('kv2_pakastin')||'[]');
+let activeCat = {kaappi:'Kaikki', pakastin:'Kaikki'};
+let addWhere = 'kaappi';
+let scanner = null, scannerOn = false;
+let curProduct = null, curBudget = 'budget';
+
+const EM = {'Maitotuotteet':'🥛','Vihannekset':'🥦','Liha & kala':'🍗','Kuivatuotteet':'🌾','Juomat':'🧃','Muu':'📦'};
+
+const KV = [
+  {e:'💧',n:'Vesi',s:'3 litraa / henkilö / vrk',c:'Juomat'},
+  {e:'🌾',n:'Riisi tai pasta',s:'500g per ruokakunta',c:'Kuivatuotteet'},
+  {e:'🥫',n:'Hernekeitto tai säilyke',s:'Vähintään 2 purkkia',c:'Kuivatuotteet'},
+  {e:'🍪',n:'Näkkileipä tai keksit',s:'Helppo hiilihydraatti',c:'Kuivatuotteet'},
+  {e:'🥛',n:'UHT-pitkämaitojauhe',s:'Säilyy huoneenlämmössä',c:'Maitotuotteet'},
+  {e:'🥚',n:'Kananmunat',s:'12 kpl — monipuolinen proteiini',c:'Muu'},
+  {e:'🧂',n:'Suola, sokeri, öljy',s:'Perusmausteita ja rasvaa',c:'Muu'},
+  {e:'🥦',n:'Pakastevihannekset',s:'Vitamiineja pidempään',c:'Muu'},
+  {e:'☕',n:'Kahvi tai tee',s:'Arjen jatkuvuuteen',c:'Juomat'},
+  {e:'💊',n:'Käsikauppalääkkeet',s:'Särkylääke, antiseptinen',c:'Muu'},
+  {e:'🕯️',n:'Kynttilät ja paristot',s:'Sähkökatkon varalle',c:'Muu'},
+  {e:'🔦',n:'Taskulamppu',s:'Toimiva ja paristollinen',c:'Muu'},
+];
+
+const DEMO_K = [
+  {id:1,name:'Valio Kevytmaito 1L',brand:'Valio',cat:'Maitotuotteet',qty:2,exp:dfd(2),ean:'6410405082657'},
+  {id:2,name:'Saarioinen Hernekeitto',brand:'Saarioinen',cat:'Kuivatuotteet',qty:1,exp:dfd(90),ean:''},
+  {id:3,name:'Atria Broilerin rintafilee',brand:'Atria',cat:'Liha & kala',qty:1,exp:dfd(1),ean:''},
+  {id:4,name:'Arla Edam 500g',brand:'Arla',cat:'Maitotuotteet',qty:1,exp:dfd(11),ean:''},
+];
+const DEMO_P = [
+  {id:10,name:'Apetit Vihreät pavut 400g',brand:'Apetit',cat:'Muu',qty:2,exp:dfd(200),frozen:dfd(-30)},
+  {id:11,name:'HK Jauheliha 400g',brand:'HK',cat:'Liha & kala',qty:3,exp:dfd(150),frozen:dfd(-14)},
+];
+
+if (!kaappi.length) { kaappi=DEMO_K; save(); }
+if (!pakastin.length) { pakastin=DEMO_P; savePak(); }
+
+function save(){ localStorage.setItem('kv2_kaappi',JSON.stringify(kaappi)); }
+function savePak(){ localStorage.setItem('kv2_pakastin',JSON.stringify(pakastin)); }
+function dfd(d){ const dt=new Date(); dt.setDate(dt.getDate()+d); return dt.toISOString().split('T')[0]; }
+function dl(exp){ if(!exp) return 999; return Math.ceil((new Date(exp)-new Date())/86400000); }
+function elabel(exp,frozen){
+  if(frozen&&!exp){ const d=Math.floor((new Date()-new Date(frozen))/86400000); return 'Pakastettu '+d+' pv'; }
+  if(!exp) return '';
+  const d=dl(exp);
+  if(d<0) return 'Vanhentunut';
+  if(d===0) return 'Tänään';
+  if(d===1) return 'Huomenna';
+  if(d<=30) return d+' pv';
+  return exp;
+}
+function ecls(exp){ const d=dl(exp); if(d<0) return 'exp-bad'; if(d<=3) return 'exp-warn'; return 'exp-ok'; }
+
+function updateStats(){
+  const all=[...kaappi,...pakastin];
+  document.getElementById('total-count').textContent=all.length;
+  const ex=all.filter(p=>{const d=dl(p.exp);return d>=0&&d<=3;}).length;
+  const ed=all.filter(p=>dl(p.exp)<0).length;
+  document.getElementById('expiring-count').textContent=ex;
+  document.getElementById('expired-count').textContent=ed;
+  const b=document.getElementById('alert-banner');
+  if(ex>0||ed>0){
+    b.classList.remove('hidden');
+    let m=[];
+    if(ed>0) m.push(ed+' vanhentunut');
+    if(ex>0) m.push(ex+' vanhenee pian');
+    document.getElementById('alert-text').textContent=m.join(' · ');
+  } else b.classList.add('hidden');
+}
+
+function renderList(w){
+  const list=w==='pakastin'?pakastin:kaappi;
+  const q=(document.getElementById('search-'+w)?.value||'').toLowerCase();
+  const cat=activeCat[w]||'Kaikki';
+  let filtered=list.filter(p=>(cat==='Kaikki'||p.cat===cat)&&(!q||p.name.toLowerCase().includes(q)||(p.brand||'').toLowerCase().includes(q)));
+  filtered.sort((a,b)=>dl(a.exp)-dl(b.exp));
+  const el=document.getElementById('list-'+w);
+  if(!el) return;
+  if(!filtered.length){
+    el.innerHTML='<div class="empty"><div class="empty-icon">'+(w==='pakastin'?'❄️':'🛒')+'</div><h3>'+(w==='pakastin'?'Pakastin on tyhjä':'Kaappi on tyhjä')+'</h3><p>Siirry Lisää-välilehdelle.</p></div>';
+    return;
+  }
+  el.innerHTML=filtered.map(p=>{
+    const exp=dl(p.exp)<=3&&dl(p.exp)>=0;
+    const xp=dl(p.exp)<0;
+    return `<div class="product-card ${exp?'expiring':''} ${xp?'expired':''}">
+      <div class="product-emoji">${EM[p.cat]||'📦'}</div>
+      <div class="product-info">
+        <div class="product-name">${p.name}</div>
+        <div class="product-brand">${p.brand||p.cat}</div>
+        <div class="product-meta">
+          ${(p.exp||p.frozen)?`<span class="exp-badge ${ecls(p.exp)}">${elabel(p.exp,p.frozen)}</span>`:''}
+          <span class="qty-badge">${p.qty} kpl</span>
+        </div>
+      </div>
+      <div class="product-actions">
+        <button class="btn-use" onclick="useOne('${w}',${p.id})">Käytin</button>
+        ${(exp||xp)?`<button class="btn-recipe" onclick="openRecipe(${p.id},'${w}')">Resepti</button>`:''}
+        <button class="btn-del" onclick="delP('${w}',${p.id})">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+  updateStats();
+}
+
+function filterCat(w,cat,el){
+  activeCat[w]=cat;
+  document.getElementById('cats-'+w)?.querySelectorAll('.cat-pill').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  renderList(w);
+}
+
+function useOne(w,id){
+  const list=w==='pakastin'?pakastin:kaappi;
+  const p=list.find(x=>x.id===id);
+  if(!p) return;
+  if(p.qty>1){p.qty--;w==='pakastin'?savePak():save();renderList(w);toast('Merkitty käytetyksi');}
+  else delP(w,id);
+}
+function delP(w,id){
+  if(w==='pakastin'){pakastin=pakastin.filter(x=>x.id!==id);savePak();renderList('pakastin');}
+  else{kaappi=kaappi.filter(x=>x.id!==id);save();renderList('kaappi');}
+  updateStats();toast('Poistettu');
+}
+
+function setWhere(w){
+  addWhere=w;
+  ['kaappi','pakastin'].forEach(x=>document.getElementById('wb-'+x).classList.toggle('active',x===w));
+  document.getElementById('frozen-wrap').style.display=w==='pakastin'?'block':'none';
+  document.getElementById('date-lbl').textContent=w==='pakastin'?'Parasta ennen (valinnainen)':'Paras ennen';
+}
+
+function addProduct(){
+  const name=document.getElementById('inp-name').value.trim();
+  if(!name){toast('Anna tuotteen nimi');return;}
+  const p={
+    id:Date.now(),name,
+    brand:document.getElementById('inp-brand').value.trim(),
+    cat:document.getElementById('inp-cat').value,
+    qty:parseInt(document.getElementById('inp-qty').value),
+    exp:document.getElementById('inp-date').value,
+    ean:document.getElementById('inp-ean').value.trim(),
+  };
+  if(addWhere==='pakastin'){
+    p.frozen=document.getElementById('inp-frozen').value||new Date().toISOString().split('T')[0];
+    pakastin.push(p);savePak();
+  } else {kaappi.push(p);save();}
+  clearForm();switchTab(addWhere);toast('Lisätty!');
+}
+
+function clearForm(){
+  ['inp-name','inp-brand','inp-date','inp-ean','inp-frozen'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  document.getElementById('inp-qty').value='1';
+  document.getElementById('result-found').classList.remove('show');
+  document.getElementById('inp-date').value=dfd(7);
+  document.getElementById('inp-frozen').value=new Date().toISOString().split('T')[0];
+}
+
+function renderKotivara(){
+  const allCats=[...kaappi,...pakastin].map(p=>p.cat);
+  const allNames=[...kaappi,...pakastin].map(p=>p.name.toLowerCase());
+  let found=0;
+  const html=KV.map(item=>{
+    const has=allCats.includes(item.c)||allNames.some(n=>n.includes(item.n.split(' ')[0].toLowerCase()));
+    if(has)found++;
+    return `<div class="kotivara-card">
+      <div class="kv-icon">${item.e}</div>
+      <div class="kv-info"><div class="kv-name">${item.n}</div><div class="kv-sub">${item.s}</div></div>
+      <div>${has?'<span class="kv-ok">✓</span>':'<span class="kv-miss">Puuttuu</span>'}</div>
+    </div>`;
+  }).join('');
+  const pct=Math.round((found/KV.length)*100);
+  document.getElementById('kotivara-list').innerHTML=html;
+  document.getElementById('kv-bar').style.width=pct+'%';
+  document.getElementById('kv-bar').className='progress-fill'+(pct<40?' bad':pct<70?' warn':'');
+  document.getElementById('kv-label').textContent=pct+'% valmiina ('+found+'/'+KV.length+' kategoriaa)';
+}
+
+function renderReseptit(){
+  const all=[...kaappi,...pakastin];
+  const exp=all.filter(p=>{const d=dl(p.exp);return d>=0&&d<=5;}).sort((a,b)=>dl(a.exp)-dl(b.exp));
+  const rest=all.filter(p=>!exp.find(e=>e.id===p.id));
+  const card=p=>`<div class="product-card">
+    <div class="product-emoji">${EM[p.cat]||'📦'}</div>
+    <div class="product-info">
+      <div class="product-name">${p.name}</div>
+      <div class="product-brand">${p.brand||p.cat}</div>
+      ${p.exp?`<div class="product-meta"><span class="exp-badge ${ecls(p.exp)}">${elabel(p.exp,p.frozen)}</span></div>`:''}
+    </div>
+    <div class="product-actions">
+      <button class="btn-recipe" onclick="openRecipe(${p.id},'${p.frozen?'pakastin':'kaappi'}')">Resepti</button>
+    </div>
+  </div>`;
+  document.getElementById('res-expiring').innerHTML=exp.length?exp.map(card).join(''):'<p style="font-size:13px;color:var(--text3);padding:6px 0;">Ei vanhentuvia tuotteita.</p>';
+  document.getElementById('res-all').innerHTML=rest.length?rest.map(card).join(''):'<p style="font-size:13px;color:var(--text3);padding:6px 0;">Lisää ensin tuotteita.</p>';
+}
+
+function openRecipe(id,w){
+  const list=w==='pakastin'?pakastin:kaappi;
+  const p=list.find(x=>x.id===id);
+  if(!p) return;
+  curProduct=p; curBudget='budget';
+  document.getElementById('btn-budget').className='budget-btn active-budget';
+  document.getElementById('btn-premium').className='budget-btn';
+  document.getElementById('modal-title').textContent=p.name;
+  document.getElementById('modal-sub').textContent='Valitse tyyli ja AI luo reseptin kaapistasi.';
+  document.getElementById('modal-loading').style.display='block';
+  document.getElementById('modal-recipe').style.display='none';
+  document.getElementById('buy-box').style.display='none';
+  document.getElementById('recipe-modal').classList.add('open');
+  fetchRecipe(p,'budget');
+}
+function closeModal(){ document.getElementById('recipe-modal').classList.remove('open'); }
+function setBudget(t){
+  curBudget=t;
+  document.getElementById('btn-budget').className='budget-btn'+(t==='budget'?' active-budget':'');
+  document.getElementById('btn-premium').className='budget-btn'+(t==='premium'?' active-premium':'');
+  if(curProduct){
+    document.getElementById('modal-loading').style.display='block';
+    document.getElementById('modal-recipe').style.display='none';
+    document.getElementById('buy-box').style.display='none';
+    fetchRecipe(curProduct,t);
+  }
+}
+
+async function fetchRecipe(p,budget){
+  const all=[...kaappi,...pakastin].map(x=>x.name).join(', ');
+  const style=budget==='budget'?'edullinen arkiruoka, yksinkertaiset ainekset, alle 5 € per annos':'premium-ruoka, laadukkaat ainekset, hienompi annos ja tekniikka';
+  const prompt=`Olet suomalainen kokkiavustaja. Päätuote: "${p.name}". Muita kaapissa: ${all}. Tyyli: ${style}.
+
+Vastaa TÄSSÄ muodossa, älä lisää muuta:
+
+NIMI: [nimi]
+AIKA: [aika]
+ANNOKSET: [lkm]
+
+AINEKSET KAAPISTA:
+- [aine]
+
+KAUPASTA OSTETTAVA:
+- [aine – arvioitu hinta €]
+
+OHJE:
+1. [vaihe]
+2. [vaihe]
+3. [vaihe]
+
+VINKKI: [käytännön vinkki]`;
+
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:800,messages:[{role:'user',content:prompt}]})
+    });
+    const data=await res.json();
+    const text=data.content?.map(c=>c.text||'').join('')||'';
+    document.getElementById('modal-loading').style.display='none';
+    document.getElementById('modal-recipe').style.display='block';
+    document.getElementById('modal-recipe').textContent=text;
+    const m=text.match(/KAUPASTA OSTETTAVA:\n([\s\S]*?)(?:\nOHJE:|$)/);
+    if(m){
+      const items=m[1].trim().split('\n').filter(l=>l.trim().startsWith('-')).map(l=>l.replace(/^-\s*/,''));
+      if(items.length&&items[0]!=='(ei tarvita)'){
+        document.getElementById('buy-box').style.display='block';
+        document.getElementById('buy-items').innerHTML=items.map(i=>`<li>${i}</li>`).join('');
+      }
+    }
+  }catch(e){
+    document.getElementById('modal-loading').style.display='none';
+    document.getElementById('modal-recipe').style.display='block';
+    document.getElementById('modal-recipe').textContent='Reseptin haku epäonnistui. Tarkista verkkoyhteys.';
+  }
+}
+
+function switchTab(tab){
+  const tabs=['kaappi','pakastin','kotivara','lisaa','reseptit'];
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',tabs[i]===tab));
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view-'+tab).classList.add('active');
+  if(tab==='lisaa') startScanner(); else stopScanner();
+  if(tab==='kaappi') renderList('kaappi');
+  if(tab==='pakastin') renderList('pakastin');
+  if(tab==='kotivara') renderKotivara();
+  if(tab==='reseptit') renderReseptit();
+}
+
+function startScanner(){
+  if(scannerOn) return;
+  const st=document.getElementById('scan-status');
+  if(!navigator.mediaDevices?.getUserMedia){st.textContent='Kamera ei käytettävissä. Syötä tiedot käsin.';return;}
+  st.textContent='Pyydetään kameran lupaa...';
+  const reader=new ZXing.BrowserMultiFormatReader();
+  scanner=reader;
+  reader.decodeFromVideoDevice(null,'preview',(result,err)=>{
+    if(result){
+      const code=result.getText();
+      document.getElementById('inp-ean').value=code;
+      st.textContent='Koodi: '+code+' — haetaan tietoja...';
+      fetchProduct(code);stopScanner();
+    } else st.textContent='Kohdista viivakoodi vihreään kehikkoon...';
+  }).then(()=>{scannerOn=true;st.textContent='Kohdista viivakoodi kehikkoon...';})
+    .catch(()=>{st.textContent='Kameran käyttö estetty. Syötä tiedot käsin.';});
+}
+function stopScanner(){if(scanner){try{scanner.reset();}catch(e){}scanner=null;}scannerOn=false;}
+
+async function fetchProduct(ean){
+  const st=document.getElementById('scan-status');
+  try{
+    const res=await fetch(`https://world.openfoodfacts.org/api/v0/product/${ean}.json`);
+    const data=await res.json();
+    if(data.status===1){
+      const pr=data.product;
+      const name=pr.product_name_fi||pr.product_name||pr.product_name_en||'';
+      const brand=pr.brands||'';
+      if(name){
+        document.getElementById('inp-name').value=name;
+        document.getElementById('inp-brand').value=brand;
+        document.getElementById('result-found').classList.add('show');
+        document.getElementById('result-name').textContent=name;
+        document.getElementById('result-brand').textContent=brand?'Merkki: '+brand:'Aseta päiväys ja lisää';
+        st.textContent='Tuote löytyi! Aseta päiväys ja paina Lisää.';
+      } else st.textContent='Tuote löydetty mutta nimi puuttuu. Täytä käsin.';
+    } else st.textContent='Tuotetta ei löydy tietokannasta. Täytä käsin.';
+  }catch(e){st.textContent='Haku epäonnistui. Täytä tiedot käsin.';}
+}
+
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);}
+
+document.getElementById('inp-date').value=dfd(7);
+document.getElementById('inp-frozen').value=new Date().toISOString().split('T')[0];
+renderList('kaappi');updateStats();
+</script>
+</body>
+</html>
